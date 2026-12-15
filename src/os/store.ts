@@ -1,0 +1,150 @@
+import { create } from 'zustand'
+import { APP_META, type AppId } from '@/apps/meta'
+
+export interface WindowState {
+  id: AppId
+  x: number
+  y: number
+  width: number
+  height: number
+  z: number
+  minimized: boolean
+  maximized: boolean
+  prev?: { x: number; y: number; width: number; height: number }
+}
+
+interface OSState {
+  windows: WindowState[]
+  activeId: AppId | null
+  topZ: number
+  openApp: (id: AppId) => void
+  close: (id: AppId) => void
+  focus: (id: AppId) => void
+  minimize: (id: AppId) => void
+  toggleMaximize: (id: AppId) => void
+  updateRect: (
+    id: AppId,
+    rect: Partial<Pick<WindowState, 'x' | 'y' | 'width' | 'height'>>,
+  ) => void
+  dockClick: (id: AppId) => void
+}
+
+const pickTopActive = (windows: WindowState[], excludeId: AppId): AppId | null => {
+  const candidates = windows.filter((w) => w.id !== excludeId && !w.minimized)
+  if (candidates.length === 0) return null
+  return candidates.reduce((a, b) => (a.z > b.z ? a : b)).id
+}
+
+export const useOS = create<OSState>()((set, get) => ({
+  windows: [],
+  activeId: null,
+  topZ: 0,
+
+  openApp: (id) => {
+    const { windows, topZ } = get()
+    const z = topZ + 1
+    const existing = windows.find((w) => w.id === id)
+
+    if (existing) {
+      set({
+        topZ: z,
+        activeId: id,
+        windows: windows.map((w) =>
+          w.id === id ? { ...w, z, minimized: false } : w,
+        ),
+      })
+      return
+    }
+
+    const meta = APP_META[id]
+    const offset = windows.length % 6
+    const maxX = Math.max(0, window.innerWidth - meta.size.width - 32)
+    const maxY = Math.max(0, window.innerHeight - meta.size.height - 128)
+    const x = Math.min(96 + offset * 36, maxX)
+    const y = Math.min(48 + offset * 32, maxY)
+
+    set({
+      topZ: z,
+      activeId: id,
+      windows: [
+        ...windows,
+        {
+          id,
+          x,
+          y,
+          width: meta.size.width,
+          height: meta.size.height,
+          z,
+          minimized: false,
+          maximized: false,
+        },
+      ],
+    })
+  },
+
+  focus: (id) => {
+    const { windows, activeId, topZ } = get()
+    if (activeId === id) return
+    const z = topZ + 1
+    set({
+      topZ: z,
+      activeId: id,
+      windows: windows.map((w) =>
+        w.id === id ? { ...w, z, minimized: false } : w,
+      ),
+    })
+  },
+
+  minimize: (id) => {
+    set((s) => ({
+      activeId: s.activeId === id ? pickTopActive(s.windows, id) : s.activeId,
+      windows: s.windows.map((w) =>
+        w.id === id ? { ...w, minimized: true } : w,
+      ),
+    }))
+  },
+
+  close: (id) => {
+    set((s) => ({
+      activeId: s.activeId === id ? pickTopActive(s.windows, id) : s.activeId,
+      windows: s.windows.filter((w) => w.id !== id),
+    }))
+  },
+
+  toggleMaximize: (id) => {
+    set((s) => ({
+      windows: s.windows.map((w) => {
+        if (w.id !== id) return w
+        if (w.maximized) {
+          const prev = w.prev ?? { x: w.x, y: w.y, width: w.width, height: w.height }
+          return { ...w, maximized: false, ...prev, prev: undefined }
+        }
+        return {
+          ...w,
+          maximized: true,
+          prev: { x: w.x, y: w.y, width: w.width, height: w.height },
+        }
+      }),
+    }))
+  },
+
+  updateRect: (id, rect) => {
+    set((s) => ({
+      windows: s.windows.map((w) => (w.id === id ? { ...w, ...rect } : w)),
+    }))
+  },
+
+  dockClick: (id) => {
+    const { windows, activeId } = get()
+    const win = windows.find((w) => w.id === id)
+    if (!win || win.minimized) {
+      get().openApp(id)
+      return
+    }
+    if (activeId === id) {
+      get().minimize(id)
+      return
+    }
+    get().focus(id)
+  },
+}))
