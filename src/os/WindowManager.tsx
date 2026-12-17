@@ -2,11 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { useOS } from './store'
 import { Window } from './Window'
 import { APP_COMPONENTS } from './registry'
+import { useCompactLayout } from './useCompactLayout'
 
 export function WindowManager() {
   const ref = useRef<HTMLDivElement>(null)
   const [bounds, setBounds] = useState({ width: 0, height: 0 })
   const windows = useOS((s) => s.windows)
+  const compact = useCompactLayout()
+  const topInset = compact ? 32 : 0
 
   useEffect(() => {
     const el = ref.current
@@ -27,7 +30,11 @@ export function WindowManager() {
           .map((win) => {
             const App = APP_COMPONENTS[win.id]
             return (
-              <Window key={win.id} win={win} bounds={bounds}>
+              <Window
+                key={win.id}
+                win={win}
+                bounds={{ ...bounds, topInset }}
+              >
                 <App />
               </Window>
             )

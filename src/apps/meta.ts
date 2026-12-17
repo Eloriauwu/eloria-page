@@ -80,3 +80,5 @@ export const APP_META: Record<AppId, AppMeta> = {
 }
 
 export const APP_LIST: AppMeta[] = Object.values(APP_META)
+
+export const PINNED_APPS: AppId[] = ['about', 'socials']

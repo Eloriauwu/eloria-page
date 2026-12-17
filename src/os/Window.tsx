@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react'
 import { Rnd } from 'react-rnd'
-import { Maximize2, Minus, X } from 'lucide-react'
+import { Maximize2, Minimize2, Minus, X } from 'lucide-react'
 import { APP_META } from '@/apps/meta'
 import { useOS, type WindowState } from './store'
 
 interface WindowProps {
   win: WindowState
-  bounds: { width: number; height: number }
+  bounds: { width: number; height: number; topInset: number }
   children: ReactNode
 }
 
@@ -22,19 +22,23 @@ export function Window({ win, bounds, children }: WindowProps) {
 
   const meta = APP_META[win.id]
   const Icon = meta.icon
+  const maximized = win.maximized
+
+  const position = maximized
+    ? { x: 0, y: bounds.topInset }
+    : { x: win.x, y: win.y }
+  const size = maximized
+    ? { width: bounds.width, height: bounds.height - bounds.topInset }
+    : { width: win.width, height: win.height }
 
   return (
     <Rnd
-      position={win.maximized ? { x: 0, y: 0 } : { x: win.x, y: win.y }}
-      size={
-        win.maximized
-          ? { width: bounds.width, height: bounds.height }
-          : { width: win.width, height: win.height }
-      }
+      position={position}
+      size={size}
       bounds="parent"
       dragHandleClassName="window-drag-handle"
-      disableDragging={win.maximized}
-      enableResizing={!win.maximized}
+      disableDragging={maximized}
+      enableResizing={!maximized}
       minWidth={320}
       minHeight={220}
       onDragStop={(_e, d) => updateRect(win.id, { x: d.x, y: d.y })}
@@ -49,54 +53,78 @@ export function Window({ win, bounds, children }: WindowProps) {
       style={{ zIndex: win.z }}
     >
       <div
-        onPointerDownCapture={() => focus(win.id)}
-        className="flex h-full w-full flex-col overflow-hidden rounded-[22px] border border-white/50 bg-white/30 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)] backdrop-blur-2xl"
+        onPointerDown={() => focus(win.id)}
+        className={`flex h-full w-full flex-col overflow-hidden bg-white/30 backdrop-blur-2xl ${
+          maximized
+            ? 'rounded-none shadow-none'
+            : 'rounded-[22px] border border-white/50 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)]'
+        }`}
       >
         {/* Title bar */}
         <div
-          className="window-drag-handle flex h-10 shrink-0 cursor-grab select-none items-center gap-2 border-b border-white/40 bg-linear-to-b from-white/70 via-white/35 to-white/15 px-3 active:cursor-grabbing"
-          onDoubleClick={() => toggleMaximize(win.id)}
+          onDoubleClick={() => !maximized && toggleMaximize(win.id)}
+          className={`window-drag-handle flex h-10 shrink-0 select-none items-center gap-2 border-b border-white/40 bg-linear-to-b from-white/70 via-white/35 to-white/15 px-3 ${
+            maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+          }`}
         >
-          <div
-            className="group/traffic flex items-center gap-2"
-            onMouseDown={(e) => e.stopPropagation()}
-            onDoubleClick={(e) => e.stopPropagation()}
-          >
-            <button
-              aria-label="Cerrar"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => close(win.id)}
-              className={`${trafficBase} bg-linear-to-b from-rose-300 to-rose-600`}
-            >
-              <X className="size-2.5 text-rose-950/70 opacity-0 transition group-hover/traffic:opacity-100" strokeWidth={3} />
-            </button>
-            <button
-              aria-label="Minimizar"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => minimize(win.id)}
-              className={`${trafficBase} bg-linear-to-b from-amber-200 to-amber-500`}
-            >
-              <Minus className="size-2.5 text-amber-950/70 opacity-0 transition group-hover/traffic:opacity-100" strokeWidth={3} />
-            </button>
-            <button
-              aria-label="Maximizar"
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={() => toggleMaximize(win.id)}
-              className={`${trafficBase} bg-linear-to-b from-emerald-300 to-emerald-600`}
-            >
-              <Maximize2 className="size-2.5 text-emerald-950/70 opacity-0 transition group-hover/traffic:opacity-100" strokeWidth={3} />
-            </button>
-          </div>
-
-          <div className="flex min-w-0 flex-1 items-center justify-center gap-1.5 pr-12">
-            <Icon className="size-3.5 shrink-0 text-slate-700/70" strokeWidth={2.25} />
+          {/* Izquierda: icono + título */}
+          <div className="flex min-w-0 items-center gap-1.5">
+            <Icon
+              className="size-3.5 shrink-0 text-slate-700/70"
+              strokeWidth={2.25}
+            />
             <span className="truncate text-[13px] font-semibold tracking-wide text-slate-800/90 drop-shadow-[0_1px_0_rgba(255,255,255,0.6)]">
               {meta.title}
             </span>
           </div>
+
+          {/* Derecha: controles */}
+          <div
+            className="group/traffic ml-auto flex shrink-0 items-center gap-1.5"
+            onPointerDown={(e) => e.stopPropagation()}
+            onDoubleClick={(e) => e.stopPropagation()}
+          >
+            <button
+              aria-label="Minimizar"
+              onClick={() => minimize(win.id)}
+              className={`${trafficBase} bg-linear-to-b from-amber-200 to-amber-500`}
+            >
+              <Minus
+                className="size-2.5 text-amber-950/70 opacity-0 transition group-hover/traffic:opacity-100"
+                strokeWidth={3}
+              />
+            </button>
+            <button
+              aria-label={maximized ? 'Restaurar' : 'Maximizar'}
+              onClick={() => toggleMaximize(win.id)}
+              className={`${trafficBase} bg-linear-to-b from-emerald-300 to-emerald-600`}
+            >
+              {maximized ? (
+                <Minimize2
+                  className="size-2.5 text-emerald-950/70 opacity-0 transition group-hover/traffic:opacity-100"
+                  strokeWidth={3}
+                />
+              ) : (
+                <Maximize2
+                  className="size-2.5 text-emerald-950/70 opacity-0 transition group-hover/traffic:opacity-100"
+                  strokeWidth={3}
+                />
+              )}
+            </button>
+            <button
+              aria-label="Cerrar"
+              onClick={() => close(win.id)}
+              className={`${trafficBase} bg-linear-to-b from-rose-300 to-rose-600`}
+            >
+              <X
+                className="size-2.5 text-rose-950/70 opacity-0 transition group-hover/traffic:opacity-100"
+                strokeWidth={3}
+              />
+            </button>
+          </div>
         </div>
 
-        {/* Content */}
+        {/* Contenido */}
         <div className="min-h-0 flex-1 overflow-auto p-4 text-slate-800">
           {children}
         </div>
