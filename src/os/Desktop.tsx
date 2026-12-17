@@ -1,19 +1,28 @@
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { APP_LIST, type AppId } from '@/apps/meta'
+import { APP_LIST, APP_META, type AppId } from '@/apps/meta'
 import { useOS } from './store'
 
 const TOP_RESERVE = 40
 const DOCK_RESERVE = 92
 const MARGIN = 12
 
+interface GhostState {
+  id: AppId
+  x: number
+  y: number
+}
+
 export function Desktop() {
+  const pinToDock = useOS((s) => s.pinToDock)
   const containerRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({
     width: typeof window !== 'undefined' ? window.innerWidth : 0,
     height: typeof window !== 'undefined' ? window.innerHeight : 0,
   })
   const [selectedId, setSelectedId] = useState<AppId | null>(null)
-  const [dragging, setDragging] = useState<{ id: AppId; x: number; y: number } | null>(null)
+  const [ghost, setGhost] = useState<GhostState | null>(null)
+  const ghostRef = useRef<GhostState | null>(null)
   const justDraggedRef = useRef<AppId | null>(null)
 
   const iconPositions = useOS((s) => s.iconPositions)
@@ -31,7 +40,6 @@ export function Desktop() {
     return () => ro.disconnect()
   }, [])
 
-  // Tamaño del icono según resolución
   const iconSize = useMemo(() => {
     const w = size.width
     if (w < 1024) return 48
@@ -68,51 +76,86 @@ export function Desktop() {
   })
 
   const getPos = (id: AppId) => {
-    if (dragging?.id === id) return { x: dragging.x, y: dragging.y }
     const stored = iconPositions[id]
     const auto = autoLayout[id]
     return clampPos(stored ?? auto)
   }
 
-  const startDrag = (e: React.PointerEvent, id: AppId) => {
+  const startDrag = (e: ReactPointerEvent, id: AppId) => {
     if (e.button !== 0) return
     e.stopPropagation()
     justDraggedRef.current = null
 
-    const startX = e.clientX
-    const startY = e.clientY
     const startPos = getPos(id)
+    const rect = containerRef.current?.getBoundingClientRect()
+    const containerLeft = rect?.left ?? 0
+    const containerTop = rect?.top ?? 0
+
+    const startClientX = e.clientX
+    const startClientY = e.clientY
+    const offsetX = e.clientX - containerLeft - startPos.x
+    const offsetY = e.clientY - containerTop - startPos.y
+
     let moved = false
     let lastPos = startPos
 
     const onMove = (ev: PointerEvent) => {
-      const dx = ev.clientX - startX
-      const dy = ev.clientY - startY
-      if (!moved && Math.hypot(dx, dy) > 4) moved = true
-      if (!moved) return
-      const snappedX = Math.round((startPos.x + dx - MARGIN) / cellW) * cellW + MARGIN
-      const snappedY = Math.round((startPos.y + dy - TOP_RESERVE) / cellH) * cellH + TOP_RESERVE
-      const clamped = clampPos({ x: snappedX, y: snappedY })
-      lastPos = clamped
-      setDragging({ id, x: clamped.x, y: clamped.y })
+      const dx = ev.clientX - startClientX
+      const dy = ev.clientY - startClientY
+      if (!moved && Math.hypot(dx, dy) <= 4) return
+      if (!moved) moved = true
+
+      let gx = ev.clientX - containerLeft - offsetX
+      let gy = ev.clientY - containerTop - offsetY
+
+      gx = Math.max(0, Math.min(gx, Math.max(0, size.width - cellW)))
+      gy = Math.max(0, Math.min(gy, Math.max(0, size.height - cellH)))
+
+      lastPos = { x: gx, y: gy }
+      const g: GhostState = { id, x: gx, y: gy }
+      ghostRef.current = g
+      setGhost(g)
     }
 
-    const onUp = () => {
+    const onUp = (ev: PointerEvent) => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onUp)
+
       if (moved) {
-        setIconPosition(id, lastPos)
+        const dockEl = document.querySelector('[data-dock-zone="left"]')
+        const dockRect = dockEl?.getBoundingClientRect()
+        const onDock =
+          dockRect &&
+          ev.clientX >= dockRect.left - 10 &&
+          ev.clientX <= dockRect.right + 10 &&
+          ev.clientY >= dockRect.top - 10 &&
+          ev.clientY <= dockRect.bottom + 10
+
+        if (onDock) {
+          pinToDock(id)
+        } else {
+          const g = ghostRef.current ?? { id, x: lastPos.x, y: lastPos.y }
+          const snapX = MARGIN + Math.round((g.x - MARGIN) / cellW) * cellW
+          const snapY = TOP_RESERVE + Math.round((g.y - TOP_RESERVE) / cellH) * cellH
+          const snapped = clampPos({ x: snapX, y: snapY })
+          setIconPosition(id, snapped)
+        }
+
         justDraggedRef.current = id
         setTimeout(() => {
           if (justDraggedRef.current === id) justDraggedRef.current = null
         }, 150)
       }
-      setDragging(null)
+
+      ghostRef.current = null
+      setGhost(null)
     }
 
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
   }
+
+  const ghostMeta = ghost ? APP_META[ghost.id] : null
 
   return (
     <div
@@ -124,7 +167,7 @@ export function Desktop() {
         const Icon = app.icon
         const pos = getPos(app.id)
         const isSelected = selectedId === app.id
-        const isDragging = dragging?.id === app.id
+        const isGhostOrigin = ghost?.id === app.id
 
         return (
           <button
@@ -145,15 +188,15 @@ export function Desktop() {
               top: pos.y,
               width: cellW - 8,
               height: cellH - 8,
-              zIndex: isDragging ? 100 : 1,
+              zIndex: 1,
             }}
-            className={`group flex flex-col items-center gap-1.5 rounded-2xl p-1.5 outline-none transition ${
-              isSelected ? 'bg-white/25 backdrop-blur-md' : 'hover:bg-white/15'
-            } ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
+            className={`group flex flex-col items-center gap-1.5 p-1.5 outline-none ${isGhostOrigin ? 'pointer-events-none opacity-35' : ''
+              }`}
           >
             <span
               style={{ width: iconSize, height: iconSize }}
-              className={`flex items-center justify-center rounded-[18px] border border-white/60 bg-linear-to-br ${app.accent} shadow-[0_6px_16px_rgba(2,32,71,0.35),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-3px_6px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-0.5 group-hover:scale-105`}
+              className={`flex items-center justify-center overflow-hidden rounded-[30px] border border-white/60 bg-linear-to-br ${app.accent} shadow-[0_6px_16px_rgba(2,32,71,0.35),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-3px_6px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-0.5 group-hover:scale-105 ${isSelected ? 'ring-2 ring-white/85 ring-offset-2 ring-offset-transparent' : ''
+                }`}
             >
               <Icon
                 className="text-white drop-shadow-[0_2px_4px_rgba(2,32,71,0.45)]"
@@ -164,12 +207,49 @@ export function Desktop() {
                 strokeWidth={1.9}
               />
             </span>
-            <span className="max-w-full truncate rounded-md px-1.5 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
+            <span
+              className={`max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)] ${isSelected ? 'bg-white/25 backdrop-blur-sm' : ''
+                }`}
+            >
               {app.title}
             </span>
           </button>
         )
       })}
+
+      {ghost && ghostMeta && (() => {
+        const GhostIcon = ghostMeta.icon
+        return (
+          <div
+            style={{
+              position: 'absolute',
+              left: ghost.x,
+              top: ghost.y,
+              width: cellW - 8,
+              height: cellH - 8,
+              zIndex: 200,
+            }}
+            className="pointer-events-none flex scale-[1.03] flex-col items-center gap-1.5 p-1.5 opacity-70"
+          >
+            <span
+              style={{ width: iconSize, height: iconSize }}
+              className={`flex items-center justify-center overflow-hidden rounded-[30px] border border-white/70 bg-linear-to-br ${ghostMeta.accent} shadow-[0_10px_24px_rgba(2,32,71,0.4),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-3px_6px_rgba(255,255,255,0.3)]`}
+            >
+              <GhostIcon
+                className="text-white drop-shadow-[0_2px_4px_rgba(2,32,71,0.45)]"
+                style={{
+                  width: iconSize * 0.5,
+                  height: iconSize * 0.5,
+                }}
+                strokeWidth={1.9}
+              />
+            </span>
+            <span className="max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
+              {ghostMeta.title}
+            </span>
+          </div>
+        )
+      })()}
     </div>
   )
 }

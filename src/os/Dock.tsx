@@ -1,7 +1,9 @@
+import type { PointerEvent as ReactPointerEvent, RefObject } from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
-import { Minus, Search, Sparkles } from 'lucide-react'
-import { APP_LIST, APP_META, PINNED_APPS, type AppId } from '@/apps/meta'
+import { Search, Sparkles } from 'lucide-react'
+import { APP_LIST, APP_META, type AppId } from '@/apps/meta'
 import { useOS } from './store'
 import { TrayItems } from './Tray'
 import { useCompactLayout } from './useCompactLayout'
@@ -22,9 +24,9 @@ export function DockLayer() {
     return !!a && a.maximized && !a.minimized
   }, [windows, activeId])
 
-  // Medir rects de islas (offsetWidth ignora transforms)
   const [leftWidth, setLeftWidth] = useState(0)
   const [rightWidth, setRightWidth] = useState(0)
+
   useEffect(() => {
     const measure = () => {
       setLeftWidth(leftRef.current?.offsetWidth ?? 0)
@@ -41,11 +43,17 @@ export function DockLayer() {
     }
   }, [compact, windows.length])
 
-  // Overlap de ventanas visibles no maximizadas
   const leftOverlapped = useMemo(() => {
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const rect = { left: 12, top: vh - 60, right: 12 + leftWidth, bottom: vh - 12 }
+    if (leftWidth <= 0) return false
+    const leftLeft = (vw - leftWidth) / 2
+    const rect = {
+      left: leftLeft,
+      top: vh - 60,
+      right: leftLeft + leftWidth,
+      bottom: vh - 12,
+    }
     return windows.some((w) => {
       if (w.minimized || w.maximized) return false
       return (
@@ -61,7 +69,12 @@ export function DockLayer() {
     if (compact) return true
     const vw = window.innerWidth
     const vh = window.innerHeight
-    const rect = { left: vw - 12 - rightWidth, top: vh - 60, right: vw - 12, bottom: vh - 12 }
+    const rect = {
+      left: vw - 12 - rightWidth,
+      top: vh - 60,
+      right: vw - 12,
+      bottom: vh - 12,
+    }
     return windows.some((w) => {
       if (w.minimized || w.maximized) return false
       return (
@@ -79,7 +92,6 @@ export function DockLayer() {
   const [hotLeft, setHotLeft] = useState(false)
   const [hotRight, setHotRight] = useState(false)
 
-  // Hot-zones por pointermove global
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const x = e.clientX
@@ -90,11 +102,13 @@ export function DockLayer() {
       const rw = rightRef.current?.offsetWidth ?? 0
 
       if (leftHidden && lw > 0) {
-        const inHot = y >= vh - 10 && x >= 12 && x <= 12 + lw
+        const leftLeft = (vw - lw) / 2
+        const inHot = y >= vh - 10 && x >= leftLeft && x <= leftLeft + lw
         setHotLeft((prev) => {
           if (inHot) return true
           if (prev) {
-            const onIsland = y >= vh - 60 && x >= 12 && x <= 12 + lw
+            const onIsland =
+              y >= vh - 60 && x >= leftLeft && x <= leftLeft + lw
             return onIsland
           }
           return false
@@ -108,7 +122,8 @@ export function DockLayer() {
         setHotRight((prev) => {
           if (inHot) return true
           if (prev) {
-            const onIsland = y >= vh - 60 && x >= vw - 12 - rw && x <= vw - 12
+            const onIsland =
+              y >= vh - 60 && x >= vw - 12 - rw && x <= vw - 12
             return onIsland
           }
           return false
@@ -125,57 +140,143 @@ export function DockLayer() {
   const rightVisible = !rightHidden || hotRight
 
   return (
-    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-50 flex items-end justify-between gap-4">
-      <motion.div
-        animate={{ y: leftVisible ? 0 : 64, opacity: leftVisible ? 1 : 0 }}
-        transition={{ type: 'spring', stiffness: 380, damping: 30 }}
-      >
-        <LeftAppIsland refEl={leftRef} interactive={leftVisible} />
-      </motion.div>
-
-      {!compact && (
+    <div className="pointer-events-none fixed inset-x-3 bottom-3 z-50">
+      <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
         <motion.div
-          animate={{ y: rightVisible ? 0 : 64, opacity: rightVisible ? 1 : 0 }}
+          animate={{ y: leftVisible ? 0 : 64, opacity: leftVisible ? 1 : 0 }}
           transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         >
-          <div
-            ref={rightRef}
-            className={`${islandBase} ${rightVisible ? '' : 'pointer-events-none'}`}
-          >
-            <TrayItems />
-          </div>
+          <LeftAppIsland refEl={leftRef} interactive={leftVisible} />
         </motion.div>
+      </div>
+
+      {!compact && (
+        <div className="absolute bottom-0 right-0">
+          <motion.div
+            animate={{
+              y: rightVisible ? 0 : 64,
+              opacity: rightVisible ? 1 : 0,
+            }}
+            transition={{ type: 'spring', stiffness: 380, damping: 30 }}
+          >
+            <div
+              ref={rightRef}
+              className={`${islandBase} ${
+                rightVisible ? '' : 'pointer-events-none'
+              }`}
+            >
+              <TrayItems />
+            </div>
+          </motion.div>
+        </div>
       )}
     </div>
   )
 }
 
-// —————————————————————————————————————————————
-// Isla izquierda: orbe + pinned + running apps
-// —————————————————————————————————————————————
-
 function LeftAppIsland({
   refEl,
   interactive,
 }: {
-  refEl: React.RefObject<HTMLDivElement | null>
+  refEl: RefObject<HTMLDivElement | null>
   interactive: boolean
 }) {
   const [launcherOpen, setLauncherOpen] = useState(false)
+  const [dragId, setDragId] = useState<AppId | null>(null)
+  const [ghostPos, setGhostPos] = useState<{ x: number; y: number } | null>(null)
+  const justDraggedRef = useRef<AppId | null>(null)
+  const iconRefs = useRef<Map<AppId, HTMLButtonElement | null>>(new Map())
+
   const windows = useOS((s) => s.windows)
   const activeId = useOS((s) => s.activeId)
+  const dockPinned = useOS((s) => s.dockPinned)
   const dockClick = useOS((s) => s.dockClick)
   const openApp = useOS((s) => s.openApp)
+  const reorderDock = useOS((s) => s.reorderDock)
+  const unpinFromDock = useOS((s) => s.unpinFromDock)
 
   const running = windows
     .map((w) => w.id)
-    .filter((id) => !PINNED_APPS.includes(id))
-  const apps = [...PINNED_APPS, ...running]
+    .filter((id) => !dockPinned.includes(id))
+  const apps = [...dockPinned, ...running]
+
+  const handleIconPointerDown = (
+    e: ReactPointerEvent<HTMLButtonElement>,
+    id: AppId,
+  ) => {
+    if (e.button !== 0) return
+    const startX = e.clientX
+    const startY = e.clientY
+    const info = { id, moved: false, dropIndex: -1 }
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX
+      const dy = ev.clientY - startY
+      if (!info.moved && Math.hypot(dx, dy) <= 5) return
+      if (!info.moved) {
+        info.moved = true
+        setDragId(id)
+      }
+      setGhostPos({ x: ev.clientX, y: ev.clientY })
+
+      const islandRect = refEl.current?.getBoundingClientRect()
+      const inDock =
+        islandRect &&
+        ev.clientX >= islandRect.left &&
+        ev.clientX <= islandRect.right &&
+        ev.clientY >= islandRect.top &&
+        ev.clientY <= islandRect.bottom
+
+      if (!inDock) {
+        info.dropIndex = -1
+        return
+      }
+
+      let idx = apps.length
+      for (let i = 0; i < apps.length; i++) {
+        const el = iconRefs.current.get(apps[i])
+        if (!el) continue
+        const r = el.getBoundingClientRect()
+        const cx = r.left + r.width / 2
+        if (ev.clientX < cx) {
+          idx = i
+          break
+        }
+      }
+      info.dropIndex = Math.min(idx, dockPinned.length)
+    }
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+
+      if (info.moved) {
+        if (info.dropIndex >= 0) {
+          reorderDock(id, info.dropIndex)
+        } else {
+          unpinFromDock(id)
+        }
+        justDraggedRef.current = id
+        setTimeout(() => {
+          if (justDraggedRef.current === id) justDraggedRef.current = null
+        }, 150)
+      }
+
+      setDragId(null)
+      setGhostPos(null)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
 
   return (
     <div
       ref={refEl}
-      className={`${islandBase} relative ${interactive ? '' : 'pointer-events-none'}`}
+      data-dock-zone="left"
+      className={`${islandBase} relative ${
+        interactive ? '' : 'pointer-events-none'
+      }`}
     >
       <button
         onClick={() => setLauncherOpen((v) => !v)}
@@ -193,19 +294,31 @@ function LeftAppIsland({
         const win = windows.find((w) => w.id === id)
         const isOpen = !!win
         const isActive = activeId === id && !!win && !win.minimized
+        const isDragging = dragId === id
 
         return (
           <button
             key={id}
-            onClick={() => dockClick(id)}
+            ref={(el) => {
+              if (el) iconRefs.current.set(id, el)
+              else iconRefs.current.delete(id)
+            }}
+            onPointerDown={(e) => handleIconPointerDown(e, id)}
+            onClick={(e) => {
+              e.stopPropagation()
+              if (justDraggedRef.current === id) return
+              dockClick(id)
+            }}
             aria-label={meta.title}
-            className="group relative flex flex-col items-center"
+            className={`group relative flex flex-col items-center ${
+              isDragging ? 'pointer-events-none opacity-30' : ''
+            }`}
           >
-            <span className="pointer-events-none absolute -top-9 whitespace-nowrap rounded-lg border border-white/40 bg-slate-900/70 px-2 py-0.5 text-[11px] font-medium text-white opacity-0 backdrop-blur-md transition group-hover:opacity-100">
+            <span className="pointer-events-none absolute -top-9 whitespace-nowrap rounded-xl border border-white/40 bg-slate-900/70 px-2 py-0.5 text-[11px] font-medium text-white opacity-0 backdrop-blur-md transition group-hover:opacity-100">
               {meta.title}
             </span>
             <span
-              className={`flex size-8 items-center justify-center rounded-[10px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_3px_8px_rgba(2,32,71,0.3),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-1 group-hover:scale-110 ${
+              className={`flex size-8 items-center justify-center rounded-[12px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_3px_8px_rgba(2,32,71,0.3),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-1 group-hover:scale-110 ${
                 isActive ? 'ring-2 ring-white/70' : ''
               }`}
             >
@@ -215,12 +328,12 @@ function LeftAppIsland({
               />
             </span>
             <span
-              className={`mt-0.5 h-1 rounded-full bg-white shadow-[0_0_6px_#fff] transition-all ${
+              className={`mt-0.5 h-1 rounded-full transition-all ${
                 isOpen
                   ? isActive
-                    ? 'w-3 opacity-100'
-                    : 'w-1 opacity-100'
-                  : 'w-0 opacity-0'
+                    ? 'w-3 bg-sky-400 opacity-100'
+                    : 'w-1 bg-white opacity-100 group-hover:bg-sky-400'
+                  : 'w-0 bg-white opacity-0'
               }`}
             />
           </button>
@@ -236,13 +349,39 @@ function LeftAppIsland({
           }}
         />
       )}
+
+      {dragId &&
+        ghostPos &&
+        createPortal(
+          (() => {
+            const meta = APP_META[dragId]
+            const Icon = meta.icon
+            return (
+              <div
+                style={{
+                  position: 'fixed',
+                  left: ghostPos.x,
+                  top: ghostPos.y,
+                  zIndex: 9999,
+                }}
+                className="pointer-events-none -translate-x-1/2 -translate-y-1/2 opacity-80"
+              >
+                <span
+                  className={`flex size-8 items-center justify-center rounded-[12px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_6px_14px_rgba(2,32,71,0.4),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)]`}
+                >
+                  <Icon
+                    className="size-4 text-white drop-shadow-[0_2px_3px_rgba(2,32,71,0.45)]"
+                    strokeWidth={1.9}
+                  />
+                </span>
+              </div>
+            )
+          })(),
+          document.body,
+        )}
     </div>
   )
 }
-
-// —————————————————————————————————————————————
-// Popover del orbe: buscador + lista rápida
-// —————————————————————————————————————————————
 
 function LauncherPopover({
   onClose,
@@ -291,16 +430,16 @@ function LauncherPopover({
   return (
     <div
       onKeyDown={onKeyDown}
-      className="absolute bottom-full left-0 mb-3 w-72 rounded-2xl border border-white/60 bg-white/30 p-2 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-2xl"
+      className="absolute bottom-full left-1/2 mb-3 w-72 max-w-[calc(100vw-24px)] -translate-x-1/2 rounded-3xl border border-white/60 bg-white/30 p-2 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-2xl"
     >
       <div className="relative mb-2">
-        <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-slate-500" />
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-slate-500" />
         <input
           ref={inputRef}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar apps…"
-          className="w-full rounded-xl border border-white/50 bg-white/55 py-1.5 pl-8 pr-3 text-sm text-slate-800 outline-none placeholder:text-slate-500 focus:border-white/80 focus:bg-white/75"
+          className="w-full rounded-2xl border border-white/50 bg-white/55 py-1.5 pl-8 pr-3 text-sm text-slate-800 outline-none placeholder:text-slate-500 focus:border-white/80 focus:bg-white/75"
         />
       </div>
       <div className="max-h-64 overflow-y-auto">
@@ -315,12 +454,12 @@ function LauncherPopover({
               key={app.id}
               onClick={() => onOpenApp(app.id)}
               onMouseEnter={() => setActiveIdx(i)}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-2 py-1.5 text-left transition ${
+              className={`flex w-full items-center gap-2.5 rounded-2xl px-2 py-1.5 text-left transition ${
                 isActive ? 'bg-white/60' : 'hover:bg-white/40'
               }`}
             >
               <span
-                className={`flex size-7 items-center justify-center rounded-lg border border-white/60 bg-linear-to-br ${app.accent} shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_4px_rgba(2,32,71,0.2)]`}
+                className={`flex size-7 items-center justify-center rounded-[12px] border border-white/60 bg-linear-to-br ${app.accent} shadow-[inset_0_1px_0_rgba(255,255,255,0.9),0_2px_4px_rgba(2,32,71,0.2)]`}
               >
                 <Icon
                   className="size-3.5 text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.5)]"

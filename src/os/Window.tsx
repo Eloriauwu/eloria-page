@@ -1,6 +1,5 @@
-import type { ReactNode } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { Rnd } from 'react-rnd'
-import { Maximize2, Minimize2, Minus, X } from 'lucide-react'
 import { APP_META } from '@/apps/meta'
 import { useOS, type WindowState } from './store'
 
@@ -10,8 +9,59 @@ interface WindowProps {
   children: ReactNode
 }
 
-const trafficBase =
-  'flex size-3.5 items-center justify-center rounded-full border border-white/60 shadow-[inset_0_1px_0_rgba(255,255,255,0.8),0_1px_2px_rgba(0,0,0,0.25)] transition hover:brightness-110 active:brightness-90'
+/* ——— Iconos Kite (lineales, geométricos) ——— */
+
+function KiteMinus({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <path d="M5 12h14" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+    </svg>
+  )
+}
+
+function KiteSquareRounded({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <rect x="5" y="5" width="14" height="14" rx="4" stroke="currentColor" strokeWidth="2.5" />
+    </svg>
+  )
+}
+
+function KiteDiamond({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <rect
+        x="5"
+        y="5"
+        width="14"
+        height="14"
+        rx="1.5"
+        transform="rotate(45 12 12)"
+        stroke="currentColor"
+        strokeWidth="2.5"
+      />
+    </svg>
+  )
+}
+
+function KiteClose({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" className={className} aria-hidden>
+      <path
+        d="M6 6l12 12M18 6L6 18"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  )
+}
+
+const ctrlBtn =
+  'group/btn flex size-7 items-center justify-center rounded-full transition-colors duration-150'
+
+const ctrlIcon =
+  'size-4 text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.5)] transition-colors group-hover/btn:text-slate-700 group-hover/btn:drop-shadow-none group-active/btn:text-slate-900'
 
 export function Window({ win, bounds, children }: WindowProps) {
   const focus = useOS((s) => s.focus)
@@ -19,6 +69,7 @@ export function Window({ win, bounds, children }: WindowProps) {
   const close = useOS((s) => s.close)
   const toggleMaximize = useOS((s) => s.toggleMaximize)
   const updateRect = useOS((s) => s.updateRect)
+  const unmaximizeAt = useOS((s) => s.unmaximizeAt)
 
   const meta = APP_META[win.id]
   const Icon = meta.icon
@@ -30,6 +81,84 @@ export function Window({ win, bounds, children }: WindowProps) {
   const size = maximized
     ? { width: bounds.width, height: bounds.height - bounds.topInset }
     : { width: win.width, height: win.height }
+
+  const handleTitlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!maximized) return
+    if (e.button !== 0) return
+    const target = e.target as HTMLElement
+    if (target.closest('button')) return
+
+    focus(win.id)
+
+    const vw = bounds.width
+    const vh = bounds.height
+    const topInset = bounds.topInset
+    const startClientX = e.clientX
+    const startClientY = e.clientY
+
+    let restored = false
+    let restoredW = 0
+    let restoredH = 0
+    let startX = 0
+    let startY = 0
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startClientX
+      const dy = ev.clientY - startClientY
+
+      if (!restored) {
+        if (Math.hypot(dx, dy) <= 4) return
+        restored = true
+
+        const prev = win.prev ?? {
+          x: 0,
+          y: 0,
+          width: APP_META[win.id].size.width,
+          height: APP_META[win.id].size.height,
+        }
+
+        restoredW = Math.min(prev.width, Math.max(320, vw - 24))
+        restoredH = Math.min(prev.height, Math.max(220, vh - topInset - 24))
+
+        const ratioX = startClientX / Math.max(1, vw)
+        let rx = startClientX - ratioX * restoredW
+
+        const titleOffset = Math.min(Math.max(startClientY - topInset, 0), 40)
+        let ry = startClientY - titleOffset
+
+        rx = Math.max(8, Math.min(rx, vw - restoredW - 8))
+        ry = Math.max(topInset + 4, Math.min(ry, vh - restoredH - 8))
+
+        unmaximizeAt(win.id, {
+          x: rx,
+          y: ry,
+          width: restoredW,
+          height: restoredH,
+        })
+
+        startX = rx
+        startY = ry
+      }
+
+      const dx2 = ev.clientX - startClientX
+      const dy2 = ev.clientY - startClientY
+      let nx = startX + dx2
+      let ny = startY + dy2
+
+      nx = Math.max(0, Math.min(nx, vw - restoredW))
+      ny = Math.max(topInset, Math.min(ny, vh - restoredH))
+
+      updateRect(win.id, { x: nx, y: ny })
+    }
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
 
   return (
     <Rnd
@@ -54,20 +183,19 @@ export function Window({ win, bounds, children }: WindowProps) {
     >
       <div
         onPointerDown={() => focus(win.id)}
-        className={`flex h-full w-full flex-col overflow-hidden bg-white/30 backdrop-blur-2xl ${
-          maximized
-            ? 'rounded-none shadow-none'
-            : 'rounded-[22px] border border-white/50 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)]'
-        }`}
-      >
-        {/* Title bar */}
-        <div
-          onDoubleClick={() => !maximized && toggleMaximize(win.id)}
-          className={`window-drag-handle flex h-10 shrink-0 select-none items-center gap-2 border-b border-white/40 bg-linear-to-b from-white/70 via-white/35 to-white/15 px-3 ${
-            maximized ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'
+        className={`flex h-full w-full flex-col overflow-hidden bg-white/30 backdrop-blur-2xl ${maximized
+          ? 'rounded-none shadow-none'
+          : 'rounded-[30px] border border-white/50 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)]'
           }`}
+      >
+        <div
+          onPointerDown={handleTitlePointerDown}
+          onMouseDown={(e) => {
+            if (maximized) e.stopPropagation()
+          }}
+          onDoubleClick={() => toggleMaximize(win.id)}
+          className="window-drag-handle flex h-10 shrink-0 cursor-grab select-none items-center gap-2 border-b border-white/40 bg-linear-to-b from-white/70 via-white/35 to-white/15 px-3 active:cursor-grabbing"
         >
-          {/* Izquierda: icono + título */}
           <div className="flex min-w-0 items-center gap-1.5">
             <Icon
               className="size-3.5 shrink-0 text-slate-700/70"
@@ -78,54 +206,46 @@ export function Window({ win, bounds, children }: WindowProps) {
             </span>
           </div>
 
-          {/* Derecha: controles */}
           <div
-            className="group/traffic ml-auto flex shrink-0 items-center gap-1.5"
+            className="ml-auto flex shrink-0 items-center gap-1.5"
             onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
+            {/* Minimizar */}
             <button
               aria-label="Minimizar"
               onClick={() => minimize(win.id)}
-              className={`${trafficBase} bg-linear-to-b from-amber-200 to-amber-500`}
+              className={`${ctrlBtn} hover:bg-white/90 active:bg-slate-300/95`}
             >
-              <Minus
-                className="size-2.5 text-amber-950/70 opacity-0 transition group-hover/traffic:opacity-100"
-                strokeWidth={3}
-              />
+              <KiteMinus className={ctrlIcon} />
             </button>
+
+            {/* Maximizar / Restaurar */}
             <button
               aria-label={maximized ? 'Restaurar' : 'Maximizar'}
               onClick={() => toggleMaximize(win.id)}
-              className={`${trafficBase} bg-linear-to-b from-emerald-300 to-emerald-600`}
+              className={`${ctrlBtn} hover:bg-white/90 active:bg-slate-300/95`}
             >
               {maximized ? (
-                <Minimize2
-                  className="size-2.5 text-emerald-950/70 opacity-0 transition group-hover/traffic:opacity-100"
-                  strokeWidth={3}
-                />
+                <KiteDiamond className={ctrlIcon} />
               ) : (
-                <Maximize2
-                  className="size-2.5 text-emerald-950/70 opacity-0 transition group-hover/traffic:opacity-100"
-                  strokeWidth={3}
-                />
+                <KiteSquareRounded className={ctrlIcon} />
               )}
             </button>
+
+            {/* Cerrar */}
             <button
               aria-label="Cerrar"
               onClick={() => close(win.id)}
-              className={`${trafficBase} bg-linear-to-b from-rose-300 to-rose-600`}
+              className={`${ctrlBtn} hover:bg-rose-200/90 active:bg-rose-400/95`}
             >
-              <X
-                className="size-2.5 text-rose-950/70 opacity-0 transition group-hover/traffic:opacity-100"
-                strokeWidth={3}
-              />
+              <KiteClose className={ctrlIcon} />
             </button>
           </div>
         </div>
 
-        {/* Contenido */}
-        <div className="min-h-0 flex-1 overflow-auto p-4 text-slate-800">
+        <div className="min-h-0 flex-1 overflow-auto p-5 text-slate-800">
           {children}
         </div>
       </div>

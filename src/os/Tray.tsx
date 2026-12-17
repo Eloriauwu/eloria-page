@@ -79,14 +79,19 @@ function Clock() {
 
 function ShowDesktopButton() {
   const showDesktop = useOS((s) => s.showDesktop)
+  const active = useOS((s) => s.showDesktopSnapshot !== null)
+
   return (
     <button
       onClick={showDesktop}
       aria-label="Mostrar escritorio"
+      aria-pressed={active}
       className="relative flex size-6 items-center justify-center rounded-md text-white/85 transition hover:bg-white/30"
     >
       <Monitor className="size-3.5" strokeWidth={2} />
-      <span className="absolute left-1 right-1 top-0.5 h-[2px] rounded-full bg-sky-400 shadow-[0_0_4px_rgba(14,165,233,0.8)]" />
+      {active && (
+        <span className="absolute left-1 right-1 top-0.5 h-[2px] rounded-full bg-sky-400 shadow-[0_0_4px_rgba(14,165,233,0.8)]" />
+      )}
     </button>
   )
 }

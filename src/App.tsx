@@ -1,5 +1,4 @@
 import { Background } from '@/os/Background'
-import { CustomCursor } from '@/os/CustomCursor'
 import { TopBar } from '@/os/TopBar'
 import { Desktop } from '@/os/Desktop'
 import { WindowManager } from '@/os/WindowManager'
@@ -16,8 +15,6 @@ export default function App() {
         <WindowManager />
         <DockLayer />
       </div>
-
-      <CustomCursor />
     </div>
   )
 }

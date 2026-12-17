@@ -26,6 +26,7 @@ interface OSState {
   soundEnabled: boolean
   showDesktopSnapshot: ShowDesktopSnapshot | null
   iconPositions: Partial<Record<AppId, { x: number; y: number }>>
+  dockPinned: AppId[]
 
   openApp: (id: AppId) => void
   close: (id: AppId) => void
@@ -36,17 +37,26 @@ interface OSState {
     id: AppId,
     rect: Partial<Pick<WindowState, 'x' | 'y' | 'width' | 'height'>>,
   ) => void
+  unmaximizeAt: (
+    id: AppId,
+    rect: { x: number; y: number; width: number; height: number },
+  ) => void
   dockClick: (id: AppId) => void
   toggleSound: () => void
   showDesktop: () => void
   setIconPosition: (id: AppId, pos: { x: number; y: number }) => void
+  pinToDock: (id: AppId) => void
+  unpinFromDock: (id: AppId) => void
+  reorderDock: (id: AppId, toIndex: number) => void
 }
 
 const pickTopActive = (
   windows: WindowState[],
   excludeId: AppId,
 ): AppId | null => {
-  const candidates = windows.filter((w) => w.id !== excludeId && !w.minimized)
+  const candidates = windows.filter(
+    (w) => w.id !== excludeId && !w.minimized,
+  )
   if (candidates.length === 0) return null
   return candidates.reduce((a, b) => (a.z > b.z ? a : b)).id
 }
@@ -60,6 +70,7 @@ export const useOS = create<OSState>()(
       soundEnabled: true,
       showDesktopSnapshot: null,
       iconPositions: {},
+      dockPinned: ['about', 'socials'] as AppId[],
 
       openApp: (id) => {
         const { windows, topZ } = get()
@@ -117,7 +128,8 @@ export const useOS = create<OSState>()(
 
       minimize: (id) => {
         set((s) => ({
-          activeId: s.activeId === id ? pickTopActive(s.windows, id) : s.activeId,
+          activeId:
+            s.activeId === id ? pickTopActive(s.windows, id) : s.activeId,
           windows: s.windows.map((w) =>
             w.id === id ? { ...w, minimized: true } : w,
           ),
@@ -126,7 +138,8 @@ export const useOS = create<OSState>()(
 
       close: (id) => {
         set((s) => ({
-          activeId: s.activeId === id ? pickTopActive(s.windows, id) : s.activeId,
+          activeId:
+            s.activeId === id ? pickTopActive(s.windows, id) : s.activeId,
           showDesktopSnapshot: null,
           windows: s.windows.filter((w) => w.id !== id),
         }))
@@ -156,7 +169,19 @@ export const useOS = create<OSState>()(
 
       updateRect: (id, rect) => {
         set((s) => ({
-          windows: s.windows.map((w) => (w.id === id ? { ...w, ...rect } : w)),
+          windows: s.windows.map((w) =>
+            w.id === id ? { ...w, ...rect } : w,
+          ),
+        }))
+      },
+
+      unmaximizeAt: (id, rect) => {
+        set((s) => ({
+          windows: s.windows.map((w) =>
+            w.id === id
+              ? { ...w, ...rect, maximized: false, prev: undefined }
+              : w,
+          ),
         }))
       },
 
@@ -213,12 +238,39 @@ export const useOS = create<OSState>()(
       setIconPosition: (id, pos) => {
         set((s) => ({ iconPositions: { ...s.iconPositions, [id]: pos } }))
       },
+
+      pinToDock: (id) => {
+        set((s) => {
+          if (s.dockPinned.includes(id)) return s
+          return { dockPinned: [...s.dockPinned, id] }
+        })
+      },
+
+      unpinFromDock: (id) => {
+        set((s) => {
+          if (!s.dockPinned.includes(id)) return s
+          return { dockPinned: s.dockPinned.filter((x) => x !== id) }
+        })
+      },
+
+      reorderDock: (id, toIndex) => {
+        set((s) => {
+          const isPinned = s.dockPinned.includes(id)
+          const next = isPinned
+            ? s.dockPinned.filter((x) => x !== id)
+            : [...s.dockPinned]
+          const clamped = Math.max(0, Math.min(toIndex, next.length))
+          next.splice(clamped, 0, id)
+          return { dockPinned: next }
+        })
+      },
     }),
     {
       name: 'eloria-os',
       partialize: (s) => ({
         iconPositions: s.iconPositions,
         soundEnabled: s.soundEnabled,
+        dockPinned: s.dockPinned,
       }),
     },
   ),
