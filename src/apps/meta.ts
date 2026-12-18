@@ -4,20 +4,22 @@ import {
   Heart,
   Mail,
   Palette,
+  PawPrint,
   Terminal,
   User,
-  PawPrint,
+  Wallpaper,
   type LucideIcon,
 } from 'lucide-react'
 
 export type AppId =
   | 'about'
   | 'socials'
-  | 'pets'
   | 'art'
+  | 'pets'
   | 'games'
   | 'friends'
   | 'guestbook'
+  | 'backgrounds'
   | 'terminal'
 
 export interface AppMeta {
@@ -57,6 +59,13 @@ export const APP_META: Record<AppId, AppMeta> = {
     icon: PawPrint,
     accent: 'from-lime-300 via-emerald-400 to-teal-600',
     size: { width: 640, height: 520 },
+  },
+  backgrounds: {
+    id: 'backgrounds',
+    title: 'Fondos',
+    icon: Wallpaper,
+    accent: 'from-indigo-300 via-violet-500 to-fuchsia-600',
+    size: { width: 640, height: 560 },
   },
   games: {
     id: 'games',

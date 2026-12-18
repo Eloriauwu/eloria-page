@@ -9,7 +9,7 @@ import { TrayItems } from './Tray'
 import { useCompactLayout } from './useCompactLayout'
 
 const islandBase =
-  'pointer-events-auto flex h-12 items-center gap-2 rounded-full border border-white/65 bg-white/15 px-3.5 shadow-[0_10px_28px_rgba(4,34,58,0.22),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-[14px] saturate-150'
+  'pointer-events-auto flex h-[60px] items-center gap-2.5 rounded-full border border-white/65 bg-white/15 px-4 shadow-[0_10px_28px_rgba(4,34,58,0.22),inset_0_1px_0_rgba(255,255,255,0.85)] backdrop-blur-[14px] saturate-150'
 
 export function DockLayer() {
   const leftRef = useRef<HTMLDivElement>(null)
@@ -50,7 +50,7 @@ export function DockLayer() {
     const leftLeft = (vw - leftWidth) / 2
     const rect = {
       left: leftLeft,
-      top: vh - 60,
+      top: vh - 72,
       right: leftLeft + leftWidth,
       bottom: vh - 12,
     }
@@ -71,7 +71,7 @@ export function DockLayer() {
     const vh = window.innerHeight
     const rect = {
       left: vw - 12 - rightWidth,
-      top: vh - 60,
+      top: vh - 72,
       right: vw - 12,
       bottom: vh - 12,
     }
@@ -108,7 +108,7 @@ export function DockLayer() {
           if (inHot) return true
           if (prev) {
             const onIsland =
-              y >= vh - 60 && x >= leftLeft && x <= leftLeft + lw
+              y >= vh - 72 && x >= leftLeft && x <= leftLeft + lw
             return onIsland
           }
           return false
@@ -123,7 +123,7 @@ export function DockLayer() {
           if (inHot) return true
           if (prev) {
             const onIsland =
-              y >= vh - 60 && x >= vw - 12 - rw && x <= vw - 12
+              y >= vh - 72 && x >= vw - 12 - rw && x <= vw - 12
             return onIsland
           }
           return false
@@ -143,7 +143,7 @@ export function DockLayer() {
     <div className="pointer-events-none fixed inset-x-3 bottom-3 z-50">
       <div className="absolute bottom-0 left-1/2 -translate-x-1/2">
         <motion.div
-          animate={{ y: leftVisible ? 0 : 64, opacity: leftVisible ? 1 : 0 }}
+          animate={{ y: leftVisible ? 0 : 80, opacity: leftVisible ? 1 : 0 }}
           transition={{ type: 'spring', stiffness: 380, damping: 30 }}
         >
           <LeftAppIsland refEl={leftRef} interactive={leftVisible} />
@@ -154,7 +154,7 @@ export function DockLayer() {
         <div className="absolute bottom-0 right-0">
           <motion.div
             animate={{
-              y: rightVisible ? 0 : 64,
+              y: rightVisible ? 0 : 80,
               opacity: rightVisible ? 1 : 0,
             }}
             transition={{ type: 'spring', stiffness: 380, damping: 30 }}
@@ -281,12 +281,12 @@ function LeftAppIsland({
       <button
         onClick={() => setLauncherOpen((v) => !v)}
         aria-label="Menú de aplicaciones"
-        className="relative flex size-8 items-center justify-center rounded-full border border-white/70 bg-white/85 shadow-[0_2px_8px_rgba(2,32,71,0.25),inset_0_1px_0_rgba(255,255,255,1)] transition hover:scale-105 active:scale-95"
+        className="relative flex size-10 items-center justify-center rounded-full border border-white/70 bg-white/85 shadow-[0_2px_8px_rgba(2,32,71,0.25),inset_0_1px_0_rgba(255,255,255,1)] transition hover:scale-105 active:scale-95"
       >
-        <Sparkles className="size-4 text-sky-600" strokeWidth={2.2} />
+        <Sparkles className="size-5 text-sky-600" strokeWidth={2.2} />
       </button>
 
-      <span className="h-5 w-px bg-white/35" />
+      <span className="h-7 w-px bg-white/35" />
 
       {apps.map((id) => {
         const meta = APP_META[id]
@@ -310,7 +310,7 @@ function LeftAppIsland({
               dockClick(id)
             }}
             aria-label={meta.title}
-            className={`group relative flex flex-col items-center ${
+            className={`group relative flex size-10 items-center justify-center ${
               isDragging ? 'pointer-events-none opacity-30' : ''
             }`}
           >
@@ -318,21 +318,22 @@ function LeftAppIsland({
               {meta.title}
             </span>
             <span
-              className={`flex size-8 items-center justify-center rounded-[12px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_3px_8px_rgba(2,32,71,0.3),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-1 group-hover:scale-110 ${
+              className={`flex size-10 items-center justify-center rounded-[14px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_3px_8px_rgba(2,32,71,0.3),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-1 group-hover:scale-110 ${
                 isActive ? 'ring-2 ring-white/70' : ''
               }`}
             >
               <Icon
-                className="size-4 text-white drop-shadow-[0_2px_3px_rgba(2,32,71,0.45)]"
+                className="size-5 text-white drop-shadow-[0_2px_3px_rgba(2,32,71,0.45)]"
                 strokeWidth={1.9}
               />
             </span>
+            {/* Indicador fuera del flujo: no empuja el icono */}
             <span
-              className={`mt-0.5 h-1 rounded-full transition-all ${
+              className={`pointer-events-none absolute left-1/2 -bottom-2 h-1.5 -translate-x-1/2 rounded-full transition-all ${
                 isOpen
                   ? isActive
-                    ? 'w-3 bg-sky-400 opacity-100'
-                    : 'w-1 bg-white opacity-100 group-hover:bg-sky-400'
+                    ? 'w-4 bg-sky-400 opacity-100'
+                    : 'w-1.5 bg-white opacity-100 group-hover:bg-sky-400'
                   : 'w-0 bg-white opacity-0'
               }`}
             />
@@ -367,10 +368,10 @@ function LeftAppIsland({
                 className="pointer-events-none -translate-x-1/2 -translate-y-1/2 opacity-80"
               >
                 <span
-                  className={`flex size-8 items-center justify-center rounded-[12px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_6px_14px_rgba(2,32,71,0.4),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)]`}
+                  className={`flex size-10 items-center justify-center rounded-[14px] border border-white/60 bg-linear-to-br ${meta.accent} shadow-[0_6px_14px_rgba(2,32,71,0.4),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-2px_4px_rgba(255,255,255,0.25)]`}
                 >
                   <Icon
-                    className="size-4 text-white drop-shadow-[0_2px_3px_rgba(2,32,71,0.45)]"
+                    className="size-5 text-white drop-shadow-[0_2px_3px_rgba(2,32,71,0.45)]"
                     strokeWidth={1.9}
                   />
                 </span>

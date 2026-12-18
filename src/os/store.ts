@@ -1,6 +1,10 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import { APP_META, type AppId } from '@/apps/meta'
+import {
+  DEFAULT_BACKGROUND_ID,
+  type BackgroundColors,
+} from '@/apps/backgrounds/presets'
 
 export interface WindowState {
   id: AppId
@@ -27,6 +31,19 @@ interface OSState {
   showDesktopSnapshot: ShowDesktopSnapshot | null
   iconPositions: Partial<Record<AppId, { x: number; y: number }>>
   dockPinned: AppId[]
+
+  bubblesByBackground: Record<string, boolean>
+  setBubbles: (bgId: string, enabled: boolean) => void
+
+  activeBackgroundId: string
+  backgroundOverrides: Record<string, Partial<BackgroundColors>>
+  setBackground: (id: string) => void
+  setBackgroundColor: (
+    bgId: string,
+    key: keyof BackgroundColors,
+    value: string,
+  ) => void
+  resetBackgroundColors: (bgId: string) => void
 
   openApp: (id: AppId) => void
   close: (id: AppId) => void
@@ -70,6 +87,9 @@ export const useOS = create<OSState>()(
       soundEnabled: true,
       showDesktopSnapshot: null,
       iconPositions: {},
+      activeBackgroundId: DEFAULT_BACKGROUND_ID,
+      backgroundOverrides: {},
+      bubblesByBackground: {},
       dockPinned: ['about', 'socials'] as AppId[],
 
       openApp: (id) => {
@@ -264,6 +284,29 @@ export const useOS = create<OSState>()(
           return { dockPinned: next }
         })
       },
+      setBackground: (id) => set({ activeBackgroundId: id }),
+
+      setBackgroundColor: (bgId, key, value) => {
+        set((s) => ({
+          backgroundOverrides: {
+            ...s.backgroundOverrides,
+            [bgId]: { ...s.backgroundOverrides[bgId], [key]: value },
+          },
+        }))
+      },
+
+      resetBackgroundColors: (bgId) => {
+        set((s) => {
+          const next = { ...s.backgroundOverrides }
+          delete next[bgId]
+          return { backgroundOverrides: next }
+        })
+      },
+      setBubbles: (bgId, enabled) => {
+        set((s) => ({
+          bubblesByBackground: { ...s.bubblesByBackground, [bgId]: enabled },
+        }))
+      },
     }),
     {
       name: 'eloria-os',
@@ -271,6 +314,9 @@ export const useOS = create<OSState>()(
         iconPositions: s.iconPositions,
         soundEnabled: s.soundEnabled,
         dockPinned: s.dockPinned,
+        activeBackgroundId: s.activeBackgroundId,
+        backgroundOverrides: s.backgroundOverrides,
+        bubblesByBackground: s.bubblesByBackground,
       }),
     },
   ),

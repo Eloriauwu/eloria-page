@@ -239,3 +239,31 @@ input[type='password'],
 textarea {
   cursor: text !important;
 }
+
+/* ===== Fondos animados ===== */
+.bg-anim {
+  will-change: transform;
+}
+
+@keyframes aurora-drift-a {
+  0%, 100% { transform: translate3d(-8%, 0, 0) scale(1); }
+  50% { transform: translate3d(10%, -6%, 0) scale(1.12); }
+}
+@keyframes aurora-drift-b {
+  0%, 100% { transform: translate3d(6%, 4%, 0) scale(1.04); }
+  50% { transform: translate3d(-10%, -8%, 0) scale(0.94); }
+}
+@keyframes aurora-drift-c {
+  0%, 100% { transform: translate3d(0, 8%, 0) scale(1); }
+  50% { transform: translate3d(-12%, -4%, 0) scale(1.08); }
+}
+@keyframes underwater-ray {
+  0%, 100% { opacity: 0.22; transform: translateX(-14px) skewX(-12deg); }
+  50% { opacity: 0.42; transform: translateX(14px) skewX(-18deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bg-anim {
+    animation: none !important;
+  }
+}

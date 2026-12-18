@@ -2,6 +2,7 @@ import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { useRef } from 'react'
 import { Rnd } from 'react-rnd'
 import { APP_META } from '@/apps/meta'
+import { BACKGROUNDS } from '@/apps/backgrounds/presets'
 import { useOS, type WindowState } from './store'
 
 interface WindowProps {
@@ -73,6 +74,11 @@ export function Window({ win, bounds, children }: WindowProps) {
   const toggleMaximize = useOS((s) => s.toggleMaximize)
   const updateRect = useOS((s) => s.updateRect)
   const unmaximizeAt = useOS((s) => s.unmaximizeAt)
+
+  const animatedBg = useOS((s) => {
+    const p = BACKGROUNDS.find((b) => b.id === s.activeBackgroundId)
+    return p?.animated ?? false
+  })
 
   const snapMaxRef = useRef(false)
 
@@ -204,7 +210,11 @@ export function Window({ win, bounds, children }: WindowProps) {
     >
       <div
         onPointerDown={() => focus(win.id)}
-        className={`flex h-full w-full flex-col overflow-hidden bg-white/30 backdrop-blur-2xl ${
+        className={`flex h-full w-full flex-col overflow-hidden ${
+          animatedBg
+            ? 'bg-white/40 backdrop-blur-md'
+            : 'bg-white/30 backdrop-blur-2xl'
+        } ${
           maximized
             ? 'rounded-none shadow-none'
             : 'rounded-[30px] border border-white/50 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)]'
