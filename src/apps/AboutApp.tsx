@@ -17,7 +17,7 @@ export function AboutApp() {
 
       <p className="text-sm leading-relaxed text-slate-800/90">
         Hola michines, hice una página web about me. Sugieran qué mas poner. Pueden dejarme mensajes 
-        anónimos en el buzón si me quieren confesar algo
+        anónimos en el buzón si me quieren confesar algo.
       </p>
 
       <div className="flex flex-wrap gap-2">

@@ -6,12 +6,14 @@ import {
   Palette,
   Terminal,
   User,
+  PawPrint,
   type LucideIcon,
 } from 'lucide-react'
 
 export type AppId =
   | 'about'
   | 'socials'
+  | 'pets'
   | 'art'
   | 'games'
   | 'friends'
@@ -49,6 +51,13 @@ export const APP_META: Record<AppId, AppMeta> = {
     accent: 'from-fuchsia-300 via-pink-400 to-rose-500',
     size: { width: 720, height: 520 },
   },
+  pets: {
+    id: 'pets',
+    title: 'Mascotas',
+    icon: PawPrint,
+    accent: 'from-lime-300 via-emerald-400 to-teal-600',
+    size: { width: 640, height: 520 },
+  },
   games: {
     id: 'games',
     title: 'Juegos favoritos',
@@ -81,4 +90,4 @@ export const APP_META: Record<AppId, AppMeta> = {
 
 export const APP_LIST: AppMeta[] = Object.values(APP_META)
 
-export const PINNED_APPS: AppId[] = ['about', 'socials']
+export const PINNED_APPS: AppId[] = ['about', 'socials', 'pets']

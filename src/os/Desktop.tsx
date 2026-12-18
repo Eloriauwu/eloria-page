@@ -40,7 +40,6 @@ export function Desktop() {
     return () => ro.disconnect()
   }, [])
 
-  // Deseleccionar al hacer clic fuera de un icono del escritorio
   useEffect(() => {
     const onDocDown = (e: PointerEvent) => {
       const target = e.target as HTMLElement | null
@@ -59,8 +58,8 @@ export function Desktop() {
     return 72
   }, [size.width])
 
-  const cellW = iconSize + 32
-  const cellH = iconSize + 36
+  const cellW = iconSize + 44
+  const cellH = iconSize + 58
 
   const usableH = size.height - TOP_RESERVE - DOCK_RESERVE - MARGIN
   const rowsPerCol = Math.max(1, Math.floor(usableH / cellH))
@@ -86,18 +85,73 @@ export function Desktop() {
     ),
   })
 
-  const getPos = (id: AppId) => {
-    const stored = iconPositions[id]
-    const auto = autoLayout[id]
-    return clampPos(stored ?? auto)
-  }
+  const positions = useMemo(() => {
+    const occupied = new Set<string>()
+    const map: Record<string, { x: number; y: number }> = {}
+
+    const toGrid = (pos: { x: number; y: number }) => {
+      const x = MARGIN + Math.round((pos.x - MARGIN) / cellW) * cellW
+      const y = TOP_RESERVE + Math.round((pos.y - TOP_RESERVE) / cellH) * cellH
+      return clampPos({ x, y })
+    }
+
+    const keyFromPos = (pos: { x: number; y: number }) => {
+      const col = Math.round((pos.x - MARGIN) / cellW)
+      const row = Math.round((pos.y - TOP_RESERVE) / cellH)
+      return `${col},${row}`
+    }
+
+    const isCellFree = (col: number, row: number) => {
+      if (col < 0 || row < 0) return false
+      const x = MARGIN + col * cellW
+      const y = TOP_RESERVE + row * cellH
+      if (x + cellW > size.width) return false
+      if (y + cellH > size.height - DOCK_RESERVE) return false
+      return !occupied.has(`${col},${row}`)
+    }
+
+    const findNearestFree = (pref: { x: number; y: number }) => {
+      const startCol = Math.round((pref.x - MARGIN) / cellW)
+      const startRow = Math.round((pref.y - TOP_RESERVE) / cellH)
+      for (let radius = 0; radius < 100; radius++) {
+        for (let dc = -radius; dc <= radius; dc++) {
+          for (let dr = -radius; dr <= radius; dr++) {
+            if (Math.max(Math.abs(dc), Math.abs(dr)) !== radius) continue
+            const col = startCol + dc
+            const row = startRow + dr
+            if (!isCellFree(col, row)) continue
+            return clampPos({
+              x: MARGIN + col * cellW,
+              y: TOP_RESERVE + row * cellH,
+            })
+          }
+        }
+      }
+      return clampPos(pref)
+    }
+
+    for (const app of APP_LIST) {
+      const stored = iconPositions[app.id]
+      const preferred = toGrid(stored ?? autoLayout[app.id])
+      let finalPos = preferred
+      let key = keyFromPos(finalPos)
+      if (occupied.has(key)) {
+        finalPos = findNearestFree(preferred)
+        key = keyFromPos(finalPos)
+      }
+      occupied.add(key)
+      map[app.id] = finalPos
+    }
+
+    return map
+  }, [iconPositions, autoLayout, size.width, size.height, cellW, cellH])
 
   const startDrag = (e: ReactPointerEvent, id: AppId) => {
     if (e.button !== 0) return
     e.stopPropagation()
     justDraggedRef.current = null
 
-    const startPos = getPos(id)
+    const startPos = positions[id]
     const rect = containerRef.current?.getBoundingClientRect()
     const containerLeft = rect?.left ?? 0
     const containerTop = rect?.top ?? 0
@@ -106,6 +160,14 @@ export function Desktop() {
     const startClientY = e.clientY
     const offsetX = e.clientX - containerLeft - startPos.x
     const offsetY = e.clientY - containerTop - startPos.y
+
+    const occupied = new Set<string>()
+    for (const [otherId, p] of Object.entries(positions)) {
+      if (otherId === id) continue
+      const col = Math.round((p.x - MARGIN) / cellW)
+      const row = Math.round((p.y - TOP_RESERVE) / cellH)
+      occupied.add(`${col},${row}`)
+    }
 
     let moved = false
     let lastPos = startPos
@@ -149,8 +211,32 @@ export function Desktop() {
           const snapX = MARGIN + Math.round((g.x - MARGIN) / cellW) * cellW
           const snapY =
             TOP_RESERVE + Math.round((g.y - TOP_RESERVE) / cellH) * cellH
-          const snapped = clampPos({ x: snapX, y: snapY })
-          setIconPosition(id, snapped)
+          let target = clampPos({ x: snapX, y: snapY })
+          const col = Math.round((target.x - MARGIN) / cellW)
+          const row = Math.round((target.y - TOP_RESERVE) / cellH)
+
+          if (occupied.has(`${col},${row}`)) {
+            let found = false
+            for (let radius = 1; radius < 100 && !found; radius++) {
+              for (let dc = -radius; dc <= radius && !found; dc++) {
+                for (let dr = -radius; dr <= radius && !found; dr++) {
+                  if (Math.max(Math.abs(dc), Math.abs(dr)) !== radius) continue
+                  const c = col + dc
+                  const r = row + dr
+                  if (c < 0 || r < 0) continue
+                  const x = MARGIN + c * cellW
+                  const y = TOP_RESERVE + r * cellH
+                  if (x + cellW > size.width) continue
+                  if (y + cellH > size.height - DOCK_RESERVE) continue
+                  if (occupied.has(`${c},${r}`)) continue
+                  target = clampPos({ x, y })
+                  found = true
+                }
+              }
+            }
+          }
+
+          setIconPosition(id, target)
         }
 
         justDraggedRef.current = id
@@ -173,7 +259,7 @@ export function Desktop() {
     <div ref={containerRef} className="absolute inset-0">
       {APP_LIST.map((app) => {
         const Icon = app.icon
-        const pos = getPos(app.id)
+        const pos = positions[app.id]
         const isSelected = selectedId === app.id
         const isGhostOrigin = ghost?.id === app.id
 
@@ -218,7 +304,7 @@ export function Desktop() {
                 strokeWidth={1.9}
               />
             </span>
-            <span className="max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
+            <span className="line-clamp-2 max-w-full text-balance break-words px-1 text-center text-[12px] font-semibold leading-tight text-white [text-shadow:0_1px_2px_rgba(2,32,71,0.65)]">
               {app.title}
             </span>
           </button>
@@ -254,7 +340,7 @@ export function Desktop() {
                   strokeWidth={1.9}
                 />
               </span>
-              <span className="max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
+              <span className="line-clamp-2 max-w-full text-balance break-words px-1 text-center text-[12px] font-semibold leading-tight text-white [text-shadow:0_1px_2px_rgba(2,32,71,0.65)]">
                 {ghostMeta.title}
               </span>
             </div>
