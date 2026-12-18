@@ -221,12 +221,6 @@ body {
   cursor: var(--cursor-default);
 }
 
-*,
-*::before,
-*::after {
-  cursor: inherit !important;
-}
-
 a,
 button,
 [role='button'],

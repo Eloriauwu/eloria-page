@@ -1,4 +1,5 @@
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
+import { useRef } from 'react'
 import { Rnd } from 'react-rnd'
 import { APP_META } from '@/apps/meta'
 import { useOS, type WindowState } from './store'
@@ -9,7 +10,7 @@ interface WindowProps {
   children: ReactNode
 }
 
-/* ——— Iconos Kite (lineales, geométricos) ——— */
+/* ——— Iconos Kite ——— */
 
 function KiteMinus({ className }: { className?: string }) {
   return (
@@ -63,6 +64,8 @@ const ctrlBtn =
 const ctrlIcon =
   'size-4 text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.5)] transition-colors group-hover/btn:text-slate-700 group-hover/btn:drop-shadow-none group-active/btn:text-slate-900'
 
+const SNAP_TOP_PX = 6
+
 export function Window({ win, bounds, children }: WindowProps) {
   const focus = useOS((s) => s.focus)
   const minimize = useOS((s) => s.minimize)
@@ -70,6 +73,8 @@ export function Window({ win, bounds, children }: WindowProps) {
   const toggleMaximize = useOS((s) => s.toggleMaximize)
   const updateRect = useOS((s) => s.updateRect)
   const unmaximizeAt = useOS((s) => s.unmaximizeAt)
+
+  const snapMaxRef = useRef(false)
 
   const meta = APP_META[win.id]
   const Icon = meta.icon
@@ -82,6 +87,7 @@ export function Window({ win, bounds, children }: WindowProps) {
     ? { width: bounds.width, height: bounds.height - bounds.topInset }
     : { width: win.width, height: win.height }
 
+  /* Arrastrar maximizada → restaurar */
   const handleTitlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (!maximized) return
     if (e.button !== 0) return
@@ -164,13 +170,28 @@ export function Window({ win, bounds, children }: WindowProps) {
     <Rnd
       position={position}
       size={size}
-      bounds="parent"
       dragHandleClassName="window-drag-handle"
       disableDragging={maximized}
       enableResizing={!maximized}
       minWidth={320}
       minHeight={220}
-      onDragStop={(_e, d) => updateRect(win.id, { x: d.x, y: d.y })}
+      /* Sin bounds: la ventana puede salirse de la pantalla */
+      onDrag={(e) => {
+        if (maximized) return
+        const clientY =
+          'touches' in e ? e.touches[0]?.clientY : (e as MouseEvent).clientY
+        snapMaxRef.current =
+          typeof clientY === 'number' && clientY <= SNAP_TOP_PX
+      }}
+      onDragStop={(_e, d) => {
+        if (snapMaxRef.current && !maximized) {
+          snapMaxRef.current = false
+          toggleMaximize(win.id)
+          return
+        }
+        snapMaxRef.current = false
+        updateRect(win.id, { x: d.x, y: d.y })
+      }}
       onResizeStop={(_e, _dir, ref, _delta, pos) =>
         updateRect(win.id, {
           width: ref.offsetWidth,
@@ -183,10 +204,11 @@ export function Window({ win, bounds, children }: WindowProps) {
     >
       <div
         onPointerDown={() => focus(win.id)}
-        className={`flex h-full w-full flex-col overflow-hidden bg-white/30 backdrop-blur-2xl ${maximized
-          ? 'rounded-none shadow-none'
-          : 'rounded-[30px] border border-white/50 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)]'
-          }`}
+        className={`flex h-full w-full flex-col overflow-hidden bg-white/30 backdrop-blur-2xl ${
+          maximized
+            ? 'rounded-none shadow-none'
+            : 'rounded-[30px] border border-white/50 shadow-[0_16px_48px_-12px_rgba(2,32,71,0.55),0_4px_12px_rgba(2,32,71,0.18),inset_0_1px_0_rgba(255,255,255,0.85),inset_0_-1px_0_rgba(255,255,255,0.25)]'
+        }`}
       >
         <div
           onPointerDown={handleTitlePointerDown}
@@ -212,7 +234,6 @@ export function Window({ win, bounds, children }: WindowProps) {
             onMouseDown={(e) => e.stopPropagation()}
             onDoubleClick={(e) => e.stopPropagation()}
           >
-            {/* Minimizar */}
             <button
               aria-label="Minimizar"
               onClick={() => minimize(win.id)}
@@ -221,7 +242,6 @@ export function Window({ win, bounds, children }: WindowProps) {
               <KiteMinus className={ctrlIcon} />
             </button>
 
-            {/* Maximizar / Restaurar */}
             <button
               aria-label={maximized ? 'Restaurar' : 'Maximizar'}
               onClick={() => toggleMaximize(win.id)}
@@ -234,7 +254,6 @@ export function Window({ win, bounds, children }: WindowProps) {
               )}
             </button>
 
-            {/* Cerrar */}
             <button
               aria-label="Cerrar"
               onClick={() => close(win.id)}

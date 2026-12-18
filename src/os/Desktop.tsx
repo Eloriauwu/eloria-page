@@ -14,7 +14,6 @@ interface GhostState {
 }
 
 export function Desktop() {
-  const pinToDock = useOS((s) => s.pinToDock)
   const containerRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({
     width: typeof window !== 'undefined' ? window.innerWidth : 0,
@@ -28,6 +27,7 @@ export function Desktop() {
   const iconPositions = useOS((s) => s.iconPositions)
   const setIconPosition = useOS((s) => s.setIconPosition)
   const openApp = useOS((s) => s.openApp)
+  const pinToDock = useOS((s) => s.pinToDock)
 
   useEffect(() => {
     const el = containerRef.current
@@ -38,6 +38,17 @@ export function Desktop() {
     })
     ro.observe(el)
     return () => ro.disconnect()
+  }, [])
+
+  // Deseleccionar al hacer clic fuera de un icono del escritorio
+  useEffect(() => {
+    const onDocDown = (e: PointerEvent) => {
+      const target = e.target as HTMLElement | null
+      if (target?.closest('[data-desktop-icon]')) return
+      setSelectedId(null)
+    }
+    document.addEventListener('pointerdown', onDocDown)
+    return () => document.removeEventListener('pointerdown', onDocDown)
   }, [])
 
   const iconSize = useMemo(() => {
@@ -136,7 +147,8 @@ export function Desktop() {
         } else {
           const g = ghostRef.current ?? { id, x: lastPos.x, y: lastPos.y }
           const snapX = MARGIN + Math.round((g.x - MARGIN) / cellW) * cellW
-          const snapY = TOP_RESERVE + Math.round((g.y - TOP_RESERVE) / cellH) * cellH
+          const snapY =
+            TOP_RESERVE + Math.round((g.y - TOP_RESERVE) / cellH) * cellH
           const snapped = clampPos({ x: snapX, y: snapY })
           setIconPosition(id, snapped)
         }
@@ -158,11 +170,7 @@ export function Desktop() {
   const ghostMeta = ghost ? APP_META[ghost.id] : null
 
   return (
-    <div
-      ref={containerRef}
-      onPointerDown={() => setSelectedId(null)}
-      className="absolute inset-0"
-    >
+    <div ref={containerRef} className="absolute inset-0">
       {APP_LIST.map((app) => {
         const Icon = app.icon
         const pos = getPos(app.id)
@@ -172,6 +180,7 @@ export function Desktop() {
         return (
           <button
             key={app.id}
+            data-desktop-icon=""
             onPointerDown={(e) => startDrag(e, app.id)}
             onClick={(e) => {
               e.stopPropagation()
@@ -190,13 +199,15 @@ export function Desktop() {
               height: cellH - 8,
               zIndex: 1,
             }}
-            className={`group flex flex-col items-center gap-1.5 p-1.5 outline-none ${isGhostOrigin ? 'pointer-events-none opacity-35' : ''
-              }`}
+            className={`group flex flex-col items-center gap-1.5 rounded-[26px] p-1.5 outline-none transition duration-150 ${
+              isSelected
+                ? 'bg-white/25 ring-1 ring-white/50 backdrop-blur-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.7)]'
+                : 'hover:bg-white/10'
+            } ${isGhostOrigin ? 'pointer-events-none opacity-35' : ''}`}
           >
             <span
               style={{ width: iconSize, height: iconSize }}
-              className={`flex items-center justify-center overflow-hidden rounded-[30px] border border-white/60 bg-linear-to-br ${app.accent} shadow-[0_6px_16px_rgba(2,32,71,0.35),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-3px_6px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-0.5 group-hover:scale-105 ${isSelected ? 'ring-2 ring-white/85 ring-offset-2 ring-offset-transparent' : ''
-                }`}
+              className={`flex items-center justify-center overflow-hidden rounded-[30px] border border-white/60 bg-linear-to-br ${app.accent} shadow-[0_6px_16px_rgba(2,32,71,0.35),inset_0_1px_0_rgba(255,255,255,0.9),inset_0_-3px_6px_rgba(255,255,255,0.25)] transition duration-200 group-hover:-translate-y-0.5 group-hover:scale-105`}
             >
               <Icon
                 className="text-white drop-shadow-[0_2px_4px_rgba(2,32,71,0.45)]"
@@ -207,49 +218,48 @@ export function Desktop() {
                 strokeWidth={1.9}
               />
             </span>
-            <span
-              className={`max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)] ${isSelected ? 'bg-white/25 backdrop-blur-sm' : ''
-                }`}
-            >
+            <span className="max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
               {app.title}
             </span>
           </button>
         )
       })}
 
-      {ghost && ghostMeta && (() => {
-        const GhostIcon = ghostMeta.icon
-        return (
-          <div
-            style={{
-              position: 'absolute',
-              left: ghost.x,
-              top: ghost.y,
-              width: cellW - 8,
-              height: cellH - 8,
-              zIndex: 200,
-            }}
-            className="pointer-events-none flex scale-[1.03] flex-col items-center gap-1.5 p-1.5 opacity-70"
-          >
-            <span
-              style={{ width: iconSize, height: iconSize }}
-              className={`flex items-center justify-center overflow-hidden rounded-[30px] border border-white/70 bg-linear-to-br ${ghostMeta.accent} shadow-[0_10px_24px_rgba(2,32,71,0.4),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-3px_6px_rgba(255,255,255,0.3)]`}
+      {ghost &&
+        ghostMeta &&
+        (() => {
+          const GhostIcon = ghostMeta.icon
+          return (
+            <div
+              style={{
+                position: 'absolute',
+                left: ghost.x,
+                top: ghost.y,
+                width: cellW - 8,
+                height: cellH - 8,
+                zIndex: 200,
+              }}
+              className="pointer-events-none flex scale-[1.03] flex-col items-center gap-1.5 p-1.5 opacity-70"
             >
-              <GhostIcon
-                className="text-white drop-shadow-[0_2px_4px_rgba(2,32,71,0.45)]"
-                style={{
-                  width: iconSize * 0.5,
-                  height: iconSize * 0.5,
-                }}
-                strokeWidth={1.9}
-              />
-            </span>
-            <span className="max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
-              {ghostMeta.title}
-            </span>
-          </div>
-        )
-      })()}
+              <span
+                style={{ width: iconSize, height: iconSize }}
+                className={`flex items-center justify-center overflow-hidden rounded-[30px] border border-white/70 bg-linear-to-br ${ghostMeta.accent} shadow-[0_10px_24px_rgba(2,32,71,0.4),inset_0_1px_0_rgba(255,255,255,0.95),inset_0_-3px_6px_rgba(255,255,255,0.3)]`}
+              >
+                <GhostIcon
+                  className="text-white drop-shadow-[0_2px_4px_rgba(2,32,71,0.45)]"
+                  style={{
+                    width: iconSize * 0.5,
+                    height: iconSize * 0.5,
+                  }}
+                  strokeWidth={1.9}
+                />
+              </span>
+              <span className="max-w-full truncate rounded-full px-2 py-0.5 text-[12px] font-semibold text-white drop-shadow-[0_1px_2px_rgba(2,32,71,0.65)]">
+                {ghostMeta.title}
+              </span>
+            </div>
+          )
+        })()}
     </div>
   )
 }

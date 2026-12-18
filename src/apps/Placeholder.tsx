@@ -16,7 +16,7 @@ export function Placeholder({ appId }: { appId: AppId }) {
       </span>
       <p className="text-sm font-semibold text-slate-800">{meta.title}</p>
       <p className="max-w-56 text-xs text-slate-600">
-        Esta aplicación todavía está en construcción. Vuelve pronto ✨
+        Aplicación en construcción.
       </p>
     </div>
   )

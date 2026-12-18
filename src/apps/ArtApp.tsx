@@ -35,11 +35,11 @@ export function ArtApp() {
         <Palette className="size-8 text-slate-600/70" />
         <p className="text-sm font-medium text-slate-700">
           {tab === 'mine'
-            ? 'Aquí irán mis propios dibujos 🎨'
-            : 'Aquí irán los dibujos que me regalaron 💝'}
+            ? 'Dibujos Propios'
+            : 'Dibujos que me regalaron 💝'}
         </p>
         <p className="text-xs text-slate-600/80">
-          Próximamente: galería en grid con lightbox.
+          Próximamente: Galería.
         </p>
       </div>
     </div>

@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react'
+import { PawPrint } from 'lucide-react'
 
 export function AboutApp() {
   return (
@@ -8,17 +8,16 @@ export function AboutApp() {
           E
         </div>
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900">Eloria</h1>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900">Eloriauwu</h1>
           <p className="text-sm text-slate-700">
-            Desarrolladora · Dibujante aficionada · Gamer
+            Femboy · Kuromiense · Necoarquista
           </p>
         </div>
       </div>
 
       <p className="text-sm leading-relaxed text-slate-800/90">
-        ¡Hola! Bienvenido/a a mi pequeño rincón en forma de sistema operativo.
-        Aquí puedes curiosear mis redes, ver dibujos, conocer a mis amigos y
-        dejarme un mensajito si te apetece. ✨
+        Hola michines, hice una página web about me. Sugieran qué mas poner. Pueden dejarme mensajes 
+        anónimos en el buzón si me quieren confesar algo
       </p>
 
       <div className="flex flex-wrap gap-2">
@@ -33,8 +32,8 @@ export function AboutApp() {
       </div>
 
       <div className="mt-auto flex items-center gap-1.5 text-xs text-slate-600">
-        <Sparkles className="size-3.5" />
-        Arrastra las ventanas, maximízalas o ciérralas como en un OS real.
+        <PawPrint className="size-3.5" />
+        Picotenle a ver que cosas encuentran.
       </div>
     </div>
   )
